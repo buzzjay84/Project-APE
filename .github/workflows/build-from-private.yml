@@ -127,6 +127,14 @@ jobs:
 
       - run: npm ci
       - run: npm test
+      # SwiSS app key (docs/swiss-ape-access.sql), from this repo's APE_SWISS_KEY
+      # secret, packed into the installers so APE syncs SwiSS without a sign-in.
+      # Never echoed; without the secret the installers build with no key.
+      - name: Write SwiSS app key
+        shell: bash
+        run: if [ -n "$APE_SWISS_KEY" ]; then printf '%s' "$APE_SWISS_KEY" > desktop/swiss-app.key; else echo "APE_SWISS_KEY not set"; fi
+        env:
+          APE_SWISS_KEY: ${{ secrets.APE_SWISS_KEY }}
 
       - name: Build Windows installer
         run: npm run dist:win
@@ -192,6 +200,14 @@ jobs:
       # Fresh node_modules on this runner only.
       - run: npm ci
       - run: npm test
+      # SwiSS app key (docs/swiss-ape-access.sql), from this repo's APE_SWISS_KEY
+      # secret, packed into the installers so APE syncs SwiSS without a sign-in.
+      # Never echoed; without the secret the installers build with no key.
+      - name: Write SwiSS app key
+        shell: bash
+        run: if [ -n "$APE_SWISS_KEY" ]; then printf '%s' "$APE_SWISS_KEY" > desktop/swiss-app.key; else echo "APE_SWISS_KEY not set"; fi
+        env:
+          APE_SWISS_KEY: ${{ secrets.APE_SWISS_KEY }}
 
       # Rebuild the encrypted SQLite driver for Electron (the version in
       # package.json) and THIS architecture.
