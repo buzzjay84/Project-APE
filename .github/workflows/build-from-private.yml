@@ -12,9 +12,8 @@ name: Build Release from private source
 #   gh workflow run build-from-private.yml -R buzzjay84/Project-APE -f tag=v1.0.1 -f ref=main
 #
 # One tag, one release (as in Tax-E): create-release makes a single draft
-# release first; the Windows, macOS Intel and macOS Apple Silicon builds run in
-# parallel and each uploads its own files into that same release, whichever
-# finishes first; publish-release makes it public only after all succeed.
+# release first; the Windows and macOS Intel builds run in parallel and upload
+# their files into that release; publish-release makes it public after both pass.
 #
 # macOS: each architecture is built on its own runner from a fresh checkout,
 # so node_modules (and the encrypted SQLite driver, a native module) is never
@@ -162,10 +161,6 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # Apple Silicon (M1–M5): built natively on an arm64 runner.
-          - arch: arm64
-            runner: macos-latest
-            lipo: arm64
           # Intel: built natively on an Intel runner, so npm ci, the native
           # module rebuild and Electron are all x86_64.
           - arch: x64
@@ -246,8 +241,8 @@ jobs:
             exit 1
           fi
 
-      # Each job writes latest-mac.yml for its own DMG; publish-release merges
-      # the two so the update check sees both.
+      # Keep architecture-specific update metadata during the build; the
+      # publish job exposes the x64 metadata as latest-mac.yml.
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -261,24 +256,21 @@ jobs:
     needs: [build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
-      - name: Merge the macOS update files
+      - name: Publish macOS x64 update metadata
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --pattern 'latest-mac-*.yml' --dir mac
-          # Insert the arm64 entry into the x64 file's list of files.
-          node -e '
-            const fs = require("fs");
-            const x64 = fs.readFileSync("mac/latest-mac-x64.yml", "utf8"), arm = fs.readFileSync("mac/latest-mac-arm64.yml", "utf8");
-            const NL = String.fromCharCode(10);
-            const entries = s => s.slice(s.indexOf("files:" + NL) + 7, s.indexOf(NL + "path:")).trimEnd();
-            fs.writeFileSync("mac/latest-mac.yml", x64.replace(NL + "path:", NL + entries(arm) + NL + "path:"));
-          '
+          cp mac/latest-mac-x64.yml mac/latest-mac.yml
           cat mac/latest-mac.yml
           gh release upload "$RELEASE_TAG" mac/latest-mac.yml --repo "${{ github.repository }}" --clobber
           gh release delete-asset "$RELEASE_TAG" latest-mac-x64.yml --repo "${{ github.repository }}" --yes
-          gh release delete-asset "$RELEASE_TAG" latest-mac-arm64.yml --repo "${{ github.repository }}" --yes
+          for asset in APE-mac-arm64.dmg APE-mac-arm64.dmg.blockmap latest-mac-arm64.yml; do
+            if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json assets --jq ".assets[].name" | grep -Fxq "$asset"; then
+              gh release delete-asset "$RELEASE_TAG" "$asset" --repo "${{ github.repository }}" --yes
+            fi
+          done
 
       - name: Publish the GitHub Release
         env:
